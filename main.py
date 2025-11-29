@@ -1,54 +1,89 @@
 import uvicorn
-from fastapi import FastAPI, HTTPException
-from schemas import ProductSchema
-from sqlalchemy.orm import Session
-from models import Product, User, Base
+from fastapi import FastAPI, HTTPException, Depends
+from schemas import ProductSchema, ProductAddSchema
+from sqlalchemy.ext.asyncio import AsyncSession
+from models import ProductBase, UserBase, Base
 from database import engine, session_local
+from typing import Annotated
+from sqlalchemy import select
 
 app = FastAPI()
 
-Base.metadata.create_all(bind=engine)
+async def get_session():
+    async with session_local() as session:
+        yield session
 
 
+SessionDep = Annotated[AsyncSession, Depends(get_session)]
+
+@app.post("/set_up_db")
+async def set_up_db():
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+        await conn.run_sync(Base.metadata.create_all)
+    return {"success": True}
 
 product_list = []
 
 
 @app.get("/products")
-def get_products():
-    return product_list
+async def get_products(products: ProductSchema, session: SessionDep):
+    product = select(ProductBase)
+    result = await session.execute(product)
+    return result.scalars().all()
+
+
+
 
 @app.get("/products/{id}")
-def get_detail_product(item_id: int):
-    for item in product_list:
-        if item.id == item_id:
-            return item
-    raise HTTPException(status_code=404, detail="Item not found")
+async def get_detail_product(item_id: int, products: ProductSchema, session: SessionDep):
+    product_item = select(ProductBase).where(ProductBase.id == item_id)
+    result = await session.execute(product_item)
+    return result.scalar_one_or_none()
+
+
 
 
 @app.post("/products")
-def create_product(products: ProductSchema):
-    for item in product_list:
-        if products.id == item.id:
-            raise HTTPException(status_code=409, detail="This Item already exist")
-    product_list.append(products)
-    return products
+async def create_product(products: ProductAddSchema, session: SessionDep):
+    new_product = ProductBase(
+        name=products.name,
+        description=products.description,
+        price=products.price,
+        stock=products.stock,
+        tags=products.tags,
+    )
+    session.add(new_product)
+    await session.commit()
+    return {"success": True}
+
 
 @app.put("/products/{item_id}")
-def update_product(item_id: int, product: ProductSchema):
-    for index, item in enumerate(product_list):
-        if item.id == item_id:
-            product_list[index] = product.dict()
-            return product
+async def update_product(item_id: int, product: ProductSchema, session: SessionDep):
+    result = session.execute(select(ProductBase).where(ProductBase.id == item_id))
+    product_item = result.scalar_one_or_none()
+    if product_item:
+        product_item.name = product.name
+        product_item.description = product.description
+        product_item.price = product.price
+        product_item.stock = product.stock
+        product_item.tags = product.tags
+        await session.commit()
+        return {"success": True}
+    return {"success": False}
+
+
+
 
 
 @app.delete("/products/{item_id}")
-def delete_product(item_id: int):
-    for index, item in enumerate(product_list):
-        if item.id == item_id:
-            product_list.pop(index)
-            return {"msg": "Product deleted"}
-    raise HTTPException(status_code=404, detail="Item not found")
+async def delete_product(item_id: int, session: SessionDep):
+    product_item = session.execute(select(ProductBase).where(ProductBase.id == item_id))
+    result = product_item.scalar_one_or_none()
+    if result:
+        await session.delete(result)
+        await session.commit()
+        return {"success": True}
 
 
 

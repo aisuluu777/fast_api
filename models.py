@@ -1,25 +1,28 @@
 from sqlalchemy import Column, Integer, String, ForeignKey, Float
 from sqlalchemy.orm import relationship
-from database import Base
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-class Product(Base):
+class Base(DeclarativeBase):
+    pass
+
+class ProductBase(Base):
     __tablename__ = 'products'
 
-    id = Column(Integer, primaru_key=True, index=True)
-    name = Column(String)
-    description = Column(String)
-    price = Column(Float)
-    stock = Column(Integer)
-    tags = Column(String)
-    owner_id = Column(Integer, ForeignKey('users.id'))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String)
+    description: Mapped[str] = mapped_column(String)
+    price: Mapped[float] = mapped_column(Float)
+    stock: Mapped[int] = mapped_column(Integer)
+    tags: Mapped[str] = mapped_column(String)
+    owner_id: Mapped[int] = mapped_column(Integer, ForeignKey('users.id'))
 
-class User(Base):
+class UserBase(Base):
     __tablename__ = 'users'
 
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String)
-    email = Column(String)
-    password = Column(String)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String)
+    email: Mapped[str] = mapped_column(String)
+    password: Mapped[str] = mapped_column(String)
 
 
 
